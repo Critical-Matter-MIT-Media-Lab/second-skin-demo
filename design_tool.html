@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Skin — session</title>
+<!-- The ?v= forces a fresh copy when the file changes; bump it on edits
+     so a plain refresh is always enough. -->
+<link rel="stylesheet" href="design_tool.css?v=76">
+</head>
+<body>
+
+<!--
+  The session tool. Not linked from anywhere on the public site: it is typed or
+  bookmarked on the lab machine.
+
+  There is no password. The code of any web page can be read, so a password
+  would only be theatre. Sessions are written through the scanner daemon's
+  session API (default: this host on :5003), which keeps the database and
+  materializes the files Grasshopper reads.
+-->
+
+<!-- The mark, present on every screen. Clicking it leaves for the public
+     site — safe mid-session, since progress lives on disk and returns with
+     the participant's ID. -->
+<a class="brand" href="./?lab#experience">
+  <span class="wordmark">Second Skin</span>
+  <span class="tag">Critical Matter · MIT Media Lab</span>
+</a>
+
+<!-- One full-screen canvas for the whole session. It is never moved or
+     resized between screens: the screens are layers over it, and every change
+     of view is the camera moving, which is what keeps the transitions
+     continuous. -->
+<div id="stage-fixed"></div>
+
+<!-- One back control for the whole flow; which screens show it, and where it
+     leads, is decided in flow.js. Never shown once a design is submitted. -->
+<button id="back-btn" class="arrow back" hidden>
+  <span aria-hidden="true">&larr;</span> <span>Back</span>
+</button>
+
+<main>
+
+  <!-- The researcher's connect screen is gone: there is no folder to pick and
+       no permission to grant, so the session starts where the participant
+       does. storage.js talks to the scanner's session API instead. -->
+
+  <!-- ------------------------------------------------------- 1 · intro -- -->
+  <section class="screen pad" data-screen="intro" hidden>
+    <div class="col">
+      <span class="tag">Second Skin · Critical Matter Group</span>
+      <h1>Designed by you, made on you</h1>
+      <p class="lede">
+        Over the next hour you will design a piece on screen, lie down to be
+        scanned, and experience the robot arm fabricate it directly onto your
+        body.
+      </p>
+      <p class="muted">
+        Nothing is cut or sewn. Warm fiber falls from the nozzle, cools on the
+        way down, and lands as thread. Your design decides the path which
+        material follows; gravity decides the rest.
+      </p>
+      <p class="muted">
+        While designing, you can change your mind as often as you like.
+        Submitting is the moment it becomes final: your design is handed to
+        the machine, and the rest happens in the physical realm.
+      </p>
+      <button id="intro-start" class="primary">Get started</button>
+      <p id="avatar-error" class="note bad" hidden></p>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------- 2 · id -- -->
+  <section class="screen pad" data-screen="id" hidden>
+    <div class="col narrow">
+      <span class="tag">Step 1 of 4</span>
+      <h1>Your participant ID</h1>
+      <p class="muted">It is printed on your consent form. Nothing here records your name.</p>
+      <input id="id-input" type="text" placeholder="P07" autocomplete="off"
+             spellcheck="false" maxlength="16">
+      <p id="id-error" class="note bad"></p>
+      <button id="id-next" class="primary">Continue</button>
+    </div>
+  </section>
+
+  <!-- ----------------------------------------------------- 3 · consent -- -->
+  <section class="screen pad" data-screen="consent" hidden>
+    <div class="col narrow">
+      <span class="tag">Step 2 of 4</span>
+      <h1>Before we start</h1>
+      <p class="muted">
+        This study runs under COUHES protocol #2606002061. Your consent was
+        given on the form you signed. Before we begin, the points worth
+        restating:
+      </p>
+
+      <!-- Each line traces to the ICF (FiberDrooling COUHES ICF v2 wording;
+           spot-check against the approved v3). Sections, in order: Study
+           Procedures / Privacy and Confidentiality / Robotic fabrication /
+           Anticipated Benefits + Payment / Participation and Withdrawal. -->
+      <ul class="recap">
+        <li>
+          You change in a private, screened area into partial dress: a sports
+          bra and shorts for women, shorts for men. A researcher of your own
+          gender can be present on request.
+        </li>
+        <li>
+          The session is video recorded and your body is scanned. Everything is
+          stored encrypted under a code on MIT systems, never on any cloud;
+          published images are disguised unless you agreed otherwise.
+        </li>
+        <li>
+          The material lands at about 40&nbsp;&deg;C, like warm shower water,
+          and the heated tool never touches you. You can pause or stop at any
+          time; the arm halts before you move.
+        </li>
+        <li>
+          There is no payment and no direct benefit. You may keep the piece
+          made for you, upon request.
+        </li>
+        <li>
+          Stopping carries no penalty. You may review your data before the
+          study ends, and withdraw consent for its use by contacting the team.
+        </li>
+      </ul>
+
+      <label class="check">
+        <input type="checkbox" id="consent-box" autocomplete="off">
+        <span>I have signed the consent form and had my questions answered.</span>
+      </label>
+      <button id="consent-next" class="primary" disabled>Continue</button>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------ 4 · avatar -- -->
+  <section class="screen" data-screen="avatar" hidden>
+    <div class="overlay top">
+      <span class="tag">Step 3 of 4</span>
+      <p class="prompt">Choose the figure closest to your body</p>
+      <p class="muted small">
+        Only used to preview the design. It is not a statement about you.
+      </p>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------ 5 · design -- -->
+  <!-- The figure holds the centre; the three axes surround it. Pattern on the
+       left, body input on the right, outline along the bottom. -->
+  <section class="screen compose" data-screen="design" hidden>
+    <div class="overlay-side left">
+      <span class="tag">Pattern</span>
+      <div class="options" id="opt-pattern"></div>
+    </div>
+
+    <div class="overlay-side right">
+      <span class="tag">Body input</span>
+      <div class="options" id="opt-body"></div>
+    </div>
+
+    <!-- The axis label sits under the row: the hover text slides upward out
+         of the discs, and above the row it collided with the label. -->
+    <div class="overlay-bottom">
+      <div class="options row" id="opt-outline"></div>
+      <span class="tag">Outline</span>
+    </div>
+
+    <div class="corner-actions">
+      <button id="design-reset" class="ghost">Reset</button>
+      <button id="design-ready" class="primary" disabled>I'm ready</button>
+    </div>
+
+    <!-- Committing is final, so it is confirmed once, plainly. -->
+    <div id="confirm" class="modal" hidden>
+      <div class="modal-box">
+        <h3>Send this design to the machine?</h3>
+        <p class="muted">
+          It cannot be changed afterwards. The next hour is the scan and the
+          fabrication.
+        </p>
+        <p id="confirm-error" class="note bad"></p>
+        <div class="row">
+          <button id="confirm-back" class="ghost">Keep designing</button>
+          <button id="confirm-go" class="primary">Submit</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ----------------------------------------------------- 6 · preview -- -->
+  <!-- The composed design on the figure, and what it means, side by side. -->
+  <section class="screen split" data-screen="preview" hidden>
+    <div class="panel">
+      <span class="tag">Your design · <span id="preview-id">P00</span></span>
+      <h2>As composed</h2>
+      <dl class="picks">
+        <div><dt>Outline</dt><dd id="pv-outline"></dd></div>
+        <div><dt>Pattern</dt><dd id="pv-pattern"></dd></div>
+        <div><dt>Body input</dt><dd id="pv-body"></dd></div>
+        <div><dt>Estimated print time</dt><dd id="pv-time"></dd></div>
+        <div><dt>Estimated material</dt><dd id="pv-material"></dd></div>
+      </dl>
+      <p class="muted">
+        This is your design as composed on the default figure. In the next
+        step it is regenerated on the geometry of your own scan. The
+        fabrication will follow your body shape precisely, so the piece may
+        look slightly different from this preview.
+      </p>
+      <button id="preview-go" class="primary">Continue to the scan</button>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------- 7 · made / get ready -- -->
+  <!-- The design as sent, and what happens next, on one screen. Splitting
+       them would put a page break in the middle of a single moment. -->
+  <section class="screen pad" data-screen="waiting" hidden>
+
+    <!-- The machine, from the same model the arm runs. Its own layer rather
+         than a background on the section: a background cannot be animated, and
+         this screen is arrived at, like every other one. -->
+    <div class="scan-still" role="img"
+         aria-label="The arm above a person lying on the bed, with the scan
+                     field cast over them"></div>
+    <div class="col">
+      <span class="tag">Sent · <span id="waiting-id">P00</span></span>
+      <h1>Please get ready for the body scan</h1>
+
+
+      <p class="muted">
+        Your design has been saved and passed to the machine. A researcher will
+        show you where to lie down. The scan takes a few minutes, then the arm
+        prints for around forty.
+      </p>
+
+      <!-- Starts the scan itself: the arm is already parked at scan_pos, which
+           is the position the scan is taken from. Pressed once the participant
+           is lying down, so it waits behind the copy rather than inviting a
+           click on arrival. -->
+      <button id="scan-begin" class="primary">Begin scanning</button>
+      <p id="scan-status" class="note"></p>
+      <!-- dev convenience: pop the .3dm open in Rhino on the scanner machine when the scan lands. -->
+      <label class="muted small" style="display:block;margin-top:.4rem">
+        <input type="checkbox" id="scan-open-rhino"> Open the scan in Rhino when it's ready (dev)
+      </label>
+
+      <p class="muted small">
+        If you close this page, entering your ID again brings you back here.
+      </p>
+    </div>
+
+    <!-- The researcher's control, not the participant's: only they can tell that
+         the print went well. Deliberately quiet, and it waits for the scan file
+         to exist — with it live from the moment this screen arrived, one stray
+         click skipped the scan and the print entirely, irreversibly. -->
+    <button id="waiting-next" class="arrow" hidden>
+      <span>Fabrication completed</span> <span aria-hidden="true">→</span>
+    </button>
+  </section>
+
+  <!-- ------------------------------------------------------ 7 · survey -- -->
+  <section class="screen pad scroll" data-screen="survey" hidden>
+    <div class="col">
+      <span class="tag">Last part</span>
+      <h1>How was it?</h1>
+      <p class="muted">
+        A few minutes. Answer what you want to; skipping any question is fine.
+      </p>
+      <div id="survey-questions"></div>
+
+      <label class="check">
+        <input type="checkbox" id="survey-footage" autocomplete="off">
+        <span>Send me the timelapse video and photographs of my own piece by
+        email.</span>
+      </label>
+
+      <p id="survey-error" class="note bad"></p>
+      <button id="survey-send" class="primary">Finish</button>
+    </div>
+  </section>
+
+  <!-- -------------------------------------------------------- 8 · done -- -->
+  <section class="screen pad" data-screen="done" hidden>
+    <div class="col narrow">
+      <span class="tag">Done</span>
+      <h1>Thank you</h1>
+      <p class="muted">
+        Your answers are saved. If you asked for them, the timelapse and the
+        photograph are sent to you by email once they are ready.
+      </p>
+      <button id="done-restart" class="ghost">Next participant</button>
+    </div>
+  </section>
+
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="design_tool/flow.js?v=85"></script>
+</body>
+</html>

@@ -1,0 +1,626 @@
+/* Second Skin — the session tool.
+   Same palette as the public site, but this is an instrument, not a page: one
+   screen at a time, nothing to scroll past, nothing to discover. */
+
+:root {
+  --ink:   #ece7e1;
+  --paper: #0b0a0a;
+  --muted: #8d8a87;
+  --line:  #262322;
+  --on:    #ffffff;
+  --pad:   clamp(24px, 5vw, 72px);
+  /* Every bottom-right action sits at exactly this corner. */
+  --corner-x: clamp(20px, 3vw, 48px);
+  --corner-y: clamp(23px, calc(3vh + 5px), 35px);
+
+  --serif: ui-serif, "New York", Georgia, "Times New Roman", serif;
+  --sans:  -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif;
+
+  /* The vertical rhythm, stated once. These are the values the screens already
+     used — 6, 12, 18, 25, 40 — collected here because they had drifted into
+     14s, 22s, 24s and 34s that nothing distinguished from one another. --sp-4
+     is the one with a meaning: the distance an action always keeps from what
+     it follows. */
+  --sp-1:  6px;
+  --sp-2: 12px;
+  --sp-3: 18px;
+  --sp-4: 25px;
+  --sp-5: 40px;
+  --sp-6: 56px;   /* a break between sections, not between steps */
+
+  /* One pane of glass, used by everything that floats over the figure — the
+     option captions and the confirm modal. It lived as two copies of the same
+     numbers until they drifted apart, so it is a variable now: change it here
+     and both surfaces move together. */
+  --glass-bg:   rgba(22, 20, 19, .5);
+  --glass-blur: blur(32px) saturate(115%);
+  --glass-line: rgba(236, 231, 225, .14);
+}
+
+/* `hidden` only hides through the browser's own stylesheet, and any author rule
+   that sets `display` beats it — which is how the back control ended up visible
+   on every screen despite carrying the attribute. Stated once here so the
+   attribute means what it says, whatever else an element is styled to be. */
+[hidden] { display: none !important; }
+
+/* The other half of the cross-fade from the public site. Both documents have
+   to opt in or the browser does an ordinary navigation. */
+@view-transition { navigation: auto; }
+/* The same length the public site uses: the fade is asymmetric otherwise,
+   since each document times its own arrival. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .5s; }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 15px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;               /* screens manage their own scrolling */
+}
+main { height: 100%; }
+
+/* ------------------------------------------------------------------- brand */
+.brand {
+  /* The same corner the public site's logo occupies: identical left inset,
+     centred on the same 84px header row. */
+  position: fixed; top: 24px; left: clamp(16px, 2.4vw, 34px);
+  z-index: 5; display: grid; gap: 5px;
+  border: 0; text-decoration: none;
+  opacity: .92; transition: opacity .2s;
+}
+.brand:hover { opacity: 1; }
+.brand .wordmark { font: 400 17px/1 var(--serif); color: #fff; letter-spacing: .01em; }
+.brand .tag { font-size: 9.5px; color: #8d8a87; }
+
+/* ------------------------------------------------------------- fixed stage */
+#stage-fixed { position: fixed; inset: 0; z-index: 0; transition: opacity .5s ease; }
+#stage-fixed canvas { display: block; }
+/* main sits over the canvas, and an unpainted box still catches clicks — so
+   main lets everything through and each screen takes its own events back. The
+   figure screens stay pass-through except for their controls. */
+main { position: relative; z-index: 1; pointer-events: none; }
+/* Only the three figure screens look through to the canvas. */
+body:not([data-screen="avatar"]):not([data-screen="design"]):not([data-screen="preview"]) #stage-fixed { opacity: 0; }
+
+code { font: 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+
+.tag {
+  font: 500 11px/1 var(--sans);
+  text-transform: uppercase; letter-spacing: .16em;
+  color: var(--muted);
+  display: block;
+}
+
+h1 { font: 400 clamp(30px, 4.4vw, 52px)/1.1 var(--serif); margin: .35em 0 .5em; letter-spacing: -.015em; }
+h2 { font: 400 clamp(22px, 2.6vw, 32px)/1.15 var(--serif); margin: .35em 0 .5em; }
+h3 { font: 400 20px/1.3 var(--serif); margin: 0 0 .4em; }
+p  { margin: 0 0 1.1em; }
+.lede  { font: 400 clamp(16px, 1.6vw, 19px)/1.6 var(--serif); color: #cfc8c1; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+/* ----------------------------------------------------------------- screens */
+.screen { height: 100%; background: var(--paper); pointer-events: auto; }
+.screen[hidden] { display: none; }
+/* The figure screens are windows onto the canvas: transparent, and letting
+   the pointer through everywhere except their own controls, so the orbit
+   drag still lands on the 3D view. */
+.screen[data-screen="avatar"],
+.screen[data-screen="design"],
+.screen[data-screen="preview"] { background: transparent; pointer-events: none; }
+.screen[data-screen="design"] .overlay-side,
+.screen[data-screen="design"] .overlay-bottom .options,
+.screen[data-screen="design"] .corner-actions,
+.screen[data-screen="design"] .modal,
+.screen[data-screen="preview"] .panel { pointer-events: auto; }
+/* Leaving: the screen's own chrome fades while the canvas behind stays. */
+.screen.leaving { opacity: 0; transition: opacity .32s ease; }
+
+/* Each screen arrives rather than appears: a short fade with a small rise.
+   Runs on entry only — there is no exit animation to wait for, so the flow
+   never feels slower, just less abrupt. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes screen-in {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* The children arrive one after another, top to bottom. A whole screen
+     fading as one block reads as a slide change; a cascade reads as the page
+     assembling itself. */
+  .screen:not([hidden]) .col > *,
+  .screen:not([hidden]) .panel > * {
+    animation: screen-in 1.2s cubic-bezier(.65, 0, .35, 1) both;
+  }
+  .screen:not([hidden]) .col > :nth-child(1), .screen:not([hidden]) .panel > :nth-child(1) { animation-delay: .05s; }
+  .screen:not([hidden]) .col > :nth-child(2), .screen:not([hidden]) .panel > :nth-child(2) { animation-delay: .12s; }
+  .screen:not([hidden]) .col > :nth-child(3), .screen:not([hidden]) .panel > :nth-child(3) { animation-delay: .19s; }
+  .screen:not([hidden]) .col > :nth-child(4), .screen:not([hidden]) .panel > :nth-child(4) { animation-delay: .26s; }
+  .screen:not([hidden]) .col > :nth-child(5), .screen:not([hidden]) .panel > :nth-child(5) { animation-delay: .33s; }
+  .screen:not([hidden]) .col > :nth-child(6), .screen:not([hidden]) .panel > :nth-child(6) { animation-delay: .40s; }
+  .screen:not([hidden]) .col > :nth-child(7), .screen:not([hidden]) .panel > :nth-child(7) { animation-delay: .47s; }
+}
+
+.pad { display: grid; place-items: center; padding: var(--pad); }
+.pad.scroll {
+  place-items: start center; overflow-y: auto;
+  padding-top: clamp(96px, 13vh, 130px);   /* under the brand mark, like every screen */
+}
+.col { width: 100%; max-width: 800px; }
+/* .narrow kept for markup compatibility; one width everywhere reads calmer. */
+.col.narrow { max-width: 800px; }
+
+/* Avatar left, everything else right. Below a laptop width they stack, with
+   the figure given a fixed slice rather than being squeezed to nothing. */
+.split { display: grid; grid-template-columns: 1fr 560px; }
+/* The canvas behind is the first column's content, so the panel must be told
+   its column: as the section's only child it would otherwise fill column one
+   and the whole screen reads as stuck in the corner. */
+.split .panel { grid-column: 2; }
+.panel {
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  padding: var(--pad) clamp(20px, 2.4vw, 34px);
+  overflow-y: auto;
+  position: relative;
+}
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* The 3D canvas is one element moved between screens: a second WebGL context
+   would double the cost of models this size. */
+.screen[data-screen="avatar"] { position: relative; }
+
+/* ----------------------------------------------------------- compose screen
+   The figure holds the centre of the screen; the choices surround it.
+   Pattern down the left, body input down the right, outline along the bottom,
+   commit in the corner. */
+.compose { position: relative; }
+.overlay-side {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  display: grid; gap: 17px; justify-items: center;
+}
+.overlay-side.left  { left:  clamp(20px, 3vw, 48px); }
+.overlay-side.right { right: clamp(20px, 3vw, 48px); }
+.overlay-bottom {
+  position: absolute; left: 0; right: 0; bottom: clamp(18px, 3vh, 30px);
+  display: grid; justify-items: center; gap: 17px;
+  pointer-events: none;              /* the row below re-enables itself */
+}
+.overlay-bottom .options { pointer-events: auto; }
+.options.row {
+  display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+  margin: 0;   /* .row is also the form-button row, which carries 18px margins */
+}
+/* Discs need more air between them than the list rows they share a class with,
+   so the spacing is widened only inside the compose screen. */
+.compose .options,
+.compose .options.row { gap: 16px; }
+
+/* In the compose overlays the options are discs — a snapshot of the choice
+   once one exists, its initial until then. The name and explanation sit beside
+   each disc and slide out on hover, towards the figure, so the figure stays
+   the subject of the screen. */
+.compose .option {
+  position: relative;
+  width: 75px; height: 75px; border-radius: 50%;
+  padding: 0; border: 1px solid var(--line); background: #171514;
+  display: grid; place-items: center;
+  overflow: visible;
+}
+.compose .option:hover { border-color: var(--muted); }
+.compose .option.on { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.compose .option .thumb {
+  position: absolute; inset: 0; border-radius: 50%;
+  background-size: cover; background-position: center;
+  display: grid; place-items: center;
+  font: 400 26px/1 var(--serif); color: var(--muted);
+}
+.compose .option.on .thumb { color: #fff; }
+
+.compose .option .info {
+  position: absolute; top: 50%;
+  transform: translateY(-50%) translateX(-8px);
+  width: 235px; text-align: left;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease;
+  display: grid; gap: 2px;
+}
+.compose .option:hover .info,
+.compose .option:focus-visible .info,
+.compose .option.on .info { opacity: 1; transform: translateY(-50%) translateX(0); }
+/* Captions float over whatever the figure puts behind them, so they carry
+   their own dark halo. */
+/* A caption can land on a screen-filling white torso, where no halo is
+   enough — so it sits on its own small pane of glass, like the modal. */
+.compose .option .info {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line);
+  border-radius: 10px; padding: 8px 12px;
+}
+.compose .option .option-label { font: 500 14.5px/1.25 var(--sans); color: #fff; }
+/* Lighter than the list blurbs: this one has to survive a thinner pane with a
+   white torso behind it. */
+.compose .option .option-blurb { display: block; font: 400 13px/1.55 var(--sans); color: #b4afa9; }
+/* The list style darkens a selected blurb for its white fill; the discs have
+   no fill, so selected reads exactly like hover. */
+.compose .option.on .option-blurb { color: var(--muted); }
+
+/* The discs arrive by popping — small, then a touch past full size, then
+   settled — left column first, right column, then the outline row. */
+@media (prefers-reduced-motion: no-preference) {
+  /* `backwards`, not `both`: a forwards fill would leave scale(1) sitting on the
+     disc for good, and an ancestor with a transform becomes a backdrop root —
+     which silently emptied the caption's backdrop-filter, since the figure it
+     means to blur lives outside the disc. The staggered entrance is unchanged;
+     each disc still holds its from-state through its own delay. */
+  .screen[data-screen="design"]:not([hidden]) .option {
+    animation: bubble-in .5s cubic-bezier(.34, 1.56, .64, 1) backwards;
+  }
+  @keyframes bubble-in {
+    from { opacity: 0; transform: scale(.5); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+}
+
+/* Which way the text slides depends on which side of the figure it sits. */
+.overlay-side.left  .option .info { left: calc(100% + 16px); }
+.overlay-side.right .option .info {
+  right: calc(100% + 16px); text-align: right; justify-items: end;
+  transform: translateY(-50%) translateX(8px);
+}
+.overlay-side.right .option:hover .info,
+.overlay-side.right .option:focus-visible .info,
+.overlay-side.right .option.on .info { transform: translateY(-50%) translateX(0); }
+.overlay-bottom .option .info {
+  left: 50%; top: auto; bottom: calc(100% + 14px);
+  text-align: center; justify-items: center;
+  transform: translateX(-50%) translateY(8px);
+}
+.overlay-bottom .option:hover .info,
+.overlay-bottom .option:focus-visible .info,
+.overlay-bottom .option.on .info { transform: translateX(-50%) translateY(0); }
+/* In a horizontal row two captions cannot stand at once: while any disc is
+   hovered, the selected one's resident caption steps aside, and returns the
+   moment the pointer leaves the row. */
+.overlay-bottom .options:hover .option.on:not(:hover) .info {
+  opacity: 0; transform: translateX(-50%) translateY(8px);
+}
+
+.corner-actions {
+  position: absolute; right: var(--corner-x); bottom: var(--corner-y);
+  display: flex; gap: 12px; align-items: center;
+}
+
+@media (max-width: 900px) {
+  .overlay-side { position: static; transform: none; width: auto; }
+  .compose { display: grid; grid-template-rows: 1fr auto; }
+}
+
+.overlay.top {
+  /* Flush under the brand mark's bottom edge. */
+  position: absolute; top: clamp(60px, 8.5vh, 78px); left: 0; right: 0;
+  text-align: center; pointer-events: none; padding: 0 var(--pad);
+  transition: opacity .45s ease, transform .45s ease;
+}
+/* The moment a figure is picked the heading gives way — the figure is about
+   to rise into the space it occupies. */
+.overlay.top.gone {
+  opacity: 0; transform: translateY(-14px);
+  /* The entry animation's fill would pin opacity at 1 and win over the
+     transition — with it cancelled, the fade-out actually runs. */
+  animation: none !important;
+}
+/* And it arrives on the figures' clock: the same 1.9s the rise takes. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen[data-screen="avatar"]:not([hidden]) .overlay.top {
+    animation: screen-in 1.2s cubic-bezier(.65, 0, .35, 1) both;
+  }
+}
+.prompt { font: 400 clamp(18px, 2vw, 24px)/1.3 var(--serif); margin: .5em 0 .3em; }
+
+/* ----------------------------------------------------------------- controls */
+button {
+  font: 500 12px/1 var(--sans);
+  text-transform: uppercase; letter-spacing: .14em;
+  padding: 14px 24px; border-radius: 999px; cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s, opacity .18s;
+}
+button:disabled { opacity: .35; cursor: default; }
+
+.primary { background: var(--ink); color: #111; border: 1px solid var(--ink); }
+.primary:not(:disabled):hover { background: #fff; border-color: #fff; }
+
+.ghost { background: none; color: var(--ink); border: 1px solid var(--line); }
+.ghost:not(:disabled):hover { border-color: var(--muted); }
+
+.row { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin: var(--sp-3) 0; }
+/* The action keeps exactly one distance from the copy above it, on every
+   text screen: 30px. The previous element's own bottom margin is cancelled,
+   because a div action row merges margins with the paragraph above while a
+   bare button does not — which is why two screens with the same numbers were
+   showing two different gaps. */
+.pad .col > .primary, .pad .col > .row { margin-top: 25px; }
+.pad .col > :has(+ .primary), .pad .col > :has(+ .row) { margin-bottom: 0; }
+
+input[type="text"], textarea {
+  width: 100%; background: none; color: var(--ink);
+  border: 0; border-bottom: 1px solid var(--line);
+  padding: 12px 0; margin: 8px 0 4px;
+  font: 400 clamp(24px, 3vw, 34px)/1.2 var(--serif);
+}
+textarea {
+  font: 400 15px/1.6 var(--sans);
+  border: 1px solid var(--line); padding: 12px;
+}
+input[type="text"]:focus, textarea:focus { outline: 0; border-color: var(--muted); }
+input::placeholder { color: #3a3633; }
+
+.check { display: flex; gap: var(--sp-2); align-items: flex-start; margin: var(--sp-3) 0 var(--sp-4); cursor: pointer; }
+/* The footage request is its own ask, not the last line of the survey: it
+   keeps a section's distance from the questions above it. */
+.screen[data-screen="survey"] #survey-questions + .check { margin-top: var(--sp-6); }
+
+/* The consent recap: the points that matter, restated. Reading them here is
+   not the consent — the signed form is — so they are set as a plain list,
+   not as anything to agree to. */
+.recap { margin: var(--sp-3) 0 var(--sp-1); padding: 0; list-style: none; }
+.recap li {
+  position: relative; padding: 10px 0 10px 22px;
+  border-top: 1px solid var(--line);
+  color: #c9c3bd; font-size: 14px; line-height: 1.6;
+}
+.recap li::before {
+  content: ""; position: absolute; left: 2px; top: 1.35em;
+  width: 8px; height: 1px; background: var(--muted);
+}
+.check input { margin-top: 4px; accent-color: var(--ink); width: 16px; height: 16px; flex: none; }
+.check.small { font-size: 13px; color: var(--muted); }
+.check.small input { margin-top: 2px; }   /* smaller line, box rides higher */
+
+.note {
+  font-size: 13px; margin: 6px 0 16px;
+  /* Reserve exactly one rendered line: the box grows from 1.2em to the true
+     line height the moment text lands, and that 5px was the jump. */
+  min-height: calc(1em * 1.6);
+}
+/* The note's line stays reserved even when empty: an error appears inside a
+   spacing that never moves, rather than pushing the button down. */
+/* A note that FOLLOWS the action keeps the same 25px the action keeps from
+   the copy above it. */
+.pad .col > button + .note { margin: 25px 0 0; }
+.note.good { color: #7f9f7f; }
+.note.bad  { color: #c98b7f; }
+
+/* ------------------------------------------------------------------ options */
+.group { margin: var(--sp-4) 0; }
+.group .tag { margin-bottom: 10px; }
+
+.options { display: grid; gap: 12px; }
+.option {
+  text-align: left; background: none; color: var(--ink);
+  border: 1px solid var(--line); padding: 12px 14px;
+  display: grid; gap: 3px;
+  text-transform: none; letter-spacing: 0; font-size: 14px;
+}
+.option:hover { border-color: var(--muted); }
+/* Selected state is a filled block rather than a tick: at a glance the three
+   groups should read as three filled rows, so a missing choice is obvious. */
+.option.on { background: var(--ink); color: #111; border-color: var(--ink); }
+.option-label { font: 500 14px/1.2 var(--sans); }
+.option-blurb { font: 400 12.5px/1.4 var(--sans); color: var(--muted); }
+.option.on .option-blurb { color: #4a4644; }
+
+.sticky-action {
+  position: sticky; bottom: 0;
+  width: 100%; margin-top: 24px;
+}
+
+/* -------------------------------------------------------------------- modal */
+/* The scrim lives on a pseudo-element rather than on .modal itself, and so does
+   its fade. Animating .modal's own opacity would make it a backdrop root for as
+   long as the animation runs, so the pane below opened unblurred and snapped
+   into focus the moment the fade ended. Nothing animates on .modal now, and the
+   glass is glass from the first frame. */
+.modal {
+  position: fixed; inset: 0; z-index: 10;
+  display: grid; place-items: center; padding: var(--pad);
+}
+.modal::before {
+  content: ''; position: absolute; inset: 0;
+  background: rgba(8, 8, 8, .55);
+}
+.modal[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* `backwards` for the same reason as the discs: an entrance left filled
+     forwards keeps its animated opacity in effect, and that makes .modal a
+     backdrop root — which would empty the pane's backdrop-filter beneath it.
+     The exits below do need `both`, to hold the closed state until JS hides. */
+  .modal:not([hidden])::before { animation: modal-fade .25s ease backwards; }
+  .modal:not([hidden]) .modal-box { animation: modal-rise .3s cubic-bezier(.2,.7,.2,1) backwards; }
+  @keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modal-rise { from { opacity: 0; transform: translateY(10px) scale(.97); }
+                          to   { opacity: 1; transform: none; } }
+  /* Distinct keyframes, not the entry ones reversed: a CSS animation with an
+     already-finished name never re-fires, which is why the close was a cut. */
+  /* The exit is the entrance reversed: identical keyframes, identical curve,
+     played backwards. Duplicated under new names only because a finished
+     animation never re-fires under its own. */
+  @keyframes modal-fade-out { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modal-rise-out { from { opacity: 0; transform: translateY(10px) scale(.97); }
+                              to   { opacity: 1; transform: none; } }
+  .modal.closing::before { animation: modal-fade-out .25s ease reverse both; }
+  .modal.closing .modal-box { animation: modal-rise-out .3s cubic-bezier(.2,.7,.2,1) reverse both; }
+}
+.modal-box {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  padding: clamp(24px, 4vw, 40px); max-width: 520px;
+  /* Above the scrim, which is an absolutely positioned pseudo-element and would
+     otherwise paint over this static grid item. */
+  position: relative; z-index: 1;
+}
+.modal-box h3 { margin-bottom: .5em; }
+.modal-box .muted { margin-bottom: 14px; }
+.modal-box .note { margin: 0 0 10px; min-height: 0; }
+.modal-box .row { margin: 0; justify-content: flex-end; }
+
+/* The preview panel: content set lower, arriving only once the figure has
+   glided aside, with the continue in the same corner every forward action
+   uses. The right padding matches the corner offset, so the text's right edge
+   and the button's right edge are the same line. */
+.screen[data-screen="preview"] .panel {
+  display: flex; flex-direction: column;
+  padding-top: clamp(90px, 16vh, 170px);
+  padding-right: var(--corner-x);
+  padding-bottom: 96px;              /* room for the corner button */
+}
+#preview-go {
+  position: absolute;
+  right: var(--corner-x); bottom: var(--corner-y);
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screen[data-screen="preview"]:not([hidden]) .panel {
+    animation: panel-in 1.2s cubic-bezier(.65, 0, .35, 1) both;
+  }
+  @keyframes panel-in {
+    from { opacity: 0; transform: translateX(28px); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* Into the figure's glide, not after it: a full wait left a dark beat that
+     read as a stall. */
+  .screen[data-screen="preview"]:not([hidden]) .panel > :nth-child(1) { animation-delay: .25s; }
+  .screen[data-screen="preview"]:not([hidden]) .panel > :nth-child(2) { animation-delay: .33s; }
+  .screen[data-screen="preview"]:not([hidden]) .panel > :nth-child(3) { animation-delay: .41s; }
+  .screen[data-screen="preview"]:not([hidden]) .panel > :nth-child(4) { animation-delay: .49s; }
+  .screen[data-screen="preview"]:not([hidden]) .panel > :nth-child(5) { animation-delay: .57s; }
+}
+
+/* ------------------------------------------------------------------- picks */
+.picks { margin: 18px 0 22px; }
+.picks div {
+  display: flex; justify-content: space-between; gap: 18px;
+  padding: 12px 2px; border-top: 1px solid var(--line);
+}
+.picks dt { font: 500 11px/1.6 var(--sans); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
+.picks dd { margin: 0; font: 400 16px/1.4 var(--serif); color: #fff; }
+
+/* ----------------------------------------------------------------- diagram */
+.diagram { width: 100%; max-width: 340px; color: var(--muted); margin: 8px 0 24px; }
+/* The waiting screen's picture, at the size it deserves: its own layer on the
+   right of the screen, with the copy held to a narrow column on the left.
+   Reserving a slot in the flow kept it small — it had to fit between the title
+   and the button — and a background on the section could not be animated. */
+.scan-still {
+  position: absolute; top: 50%; right: 11%;
+  transform: translateY(calc(-50% + 5px));
+  /* Sized by height: the window's height decides how big the machine can be,
+     and the width follows the crop. The reflection is inside the file — it is
+     a second render of the world mirrored in the floor, not a flipped copy of
+     this image — so the frame already includes the room it needs. */
+  height: min(88vh, 960px); aspect-ratio: 1278 / 1475;
+  background: url("design_tool/preview_renders/stills/scanning_axon.webp")
+              center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* Held to the left, and wide enough that the title is one line. .pad centres
+   its column; here the column is one half of a spread. */
+.screen[data-screen="waiting"] { place-items: center start; }
+.screen[data-screen="waiting"] .col { max-width: 600px; }
+/* The title stays on one line: it is the sentence the screen is, and broken
+   across two it reads as two. The column above is sized to hold it. */
+.screen[data-screen="waiting"] h1 { white-space: nowrap; }
+/* The last line is the one the picture reaches: it wraps short of it. */
+.screen[data-screen="waiting"] .col > .muted.small { max-width: 430px; }
+
+/* The preview screen's heading scale, not h1's: this screen follows it, and a
+   full-size title was taking the room the picture needed. */
+.screen[data-screen="waiting"] h1 { font: 400 clamp(22px, 2.6vw, 32px)/1.15 var(--serif); }
+
+/* Narrow windows: the two would meet, so the picture goes behind the copy. */
+@media (max-width: 1000px) {
+  .scan-still { right: 50%; transform: translate(50%, calc(-50% + 5px));
+                height: min(48vh, 490px); opacity: .5; }
+  .screen[data-screen="waiting"] .col { max-width: 620px; }
+}
+
+/* It arrives like the preview screen's panel — the same curve, the same 1.2s,
+   from the same direction — and a beat after the copy has started, so the
+   sentence is read first and the machine settles in behind it. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen[data-screen="waiting"]:not([hidden]) .scan-still {
+    animation: still-in 1.2s cubic-bezier(.65, 0, .35, 1) .18s both;
+  }
+  @keyframes still-in {
+    from { opacity: 0; transform: translate(34px, calc(-50% + 5px)); }
+    to   { opacity: 1; transform: translate(0, calc(-50% + 5px)); }
+  }
+}
+
+/* The researcher's control. Quiet on purpose: it is not a step the participant
+   takes, and it should not compete with anything they are reading. */
+.arrow {
+  position: absolute; right: var(--corner-x); bottom: var(--corner-y);
+  padding: 10px 0;
+  background: none; color: var(--muted);
+  border: 0; white-space: nowrap;
+  display: flex; align-items: center; gap: 8px;
+  font: 500 10px/1 var(--sans); text-transform: uppercase; letter-spacing: .14em;
+}
+.arrow:hover { color: var(--ink); }
+.arrow.back {
+  position: fixed; left: var(--corner-x); bottom: var(--corner-y); right: auto;
+  z-index: 6;
+}
+.screen[data-screen="waiting"] { position: relative; }
+/* Starting the scan should not move the page. The button fades where it stands
+   and keeps its space, so the sentence underneath does not travel up to meet the
+   pointer that just clicked. */
+#scan-begin { transition: opacity .32s ease; }
+#scan-begin.spent { opacity: 0; pointer-events: none; }
+/* The status line collapses when it has nothing to say (it stays empty while the
+   scanner runs on another machine), so the sentence below keeps the same 25px an
+   action always keeps from the note that follows it. */
+.screen[data-screen="waiting"] .col > #scan-begin + .note + .muted { margin-top: 25px; }
+
+/* ------------------------------------------------------------------ survey */
+/* A section heading breaks the page; a question is a step within one. The two
+   distances say which is which — anything closer and the sections stopped
+   reading as sections. */
+.survey-section {
+  font: 500 11px/1 var(--sans); text-transform: uppercase; letter-spacing: .16em;
+  color: var(--muted); margin: var(--sp-6) 0 var(--sp-1);
+}
+.question { padding: var(--sp-4) 0; border-top: 1px solid var(--line); }
+.question-label { font: 400 17px/1.5 var(--serif); margin: 0 0 var(--sp-3); }
+
+.scale {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  justify-content: space-between; width: 100%;
+}
+.scale-end { font-size: 12px; color: var(--muted); }
+.dot {
+  width: 38px; height: 38px; padding: 0;
+  background: none; color: var(--muted);
+  border: 1px solid var(--line); letter-spacing: 0; font-size: 13px;
+}
+.dot:hover { border-color: var(--muted); color: var(--ink); }
+.dot.on { background: var(--ink); color: #111; border-color: var(--ink); }
+
+.choices { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; width: 100%; }
+.pill {
+  background: none; color: var(--ink); border: 1px solid var(--line);
+  text-transform: none; letter-spacing: 0; font-size: 14px; padding: 10px 18px;
+}
+.pill:hover { border-color: var(--muted); }
+.pill.on { background: var(--ink); color: #111; border-color: var(--ink); }
